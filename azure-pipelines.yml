@@ -1,0 +1,85 @@
+trigger:
+- main
+
+pool:
+  name: mybigestPool   # Your self-hosted agent pool
+
+variables:
+  resourceGroup: myResourceGroup001
+  location: eastus
+  workspaceName: mylaworkspace001
+  actionGroupName: myactiongroup001
+  logicAppName: mylogicapp001
+  alertRuleName: LogicAppRunsFailedAlert
+
+stages:
+- stage: DeployResources
+  displayName: "Deploy Azure Monitoring Resources"
+  jobs:
+  - job: Deploy
+    steps:
+    - checkout: self
+
+    # Step 1: Create Resource Group
+    - task: AzureCLI@2
+      displayName: "Create Resource Group"
+      inputs:
+        azureSubscription: azure-arm-connection-cli
+        scriptType: ps
+        scriptLocation: inlineScript
+        inlineScript: |
+          az group create --name $(resourceGroup) --location $(location)
+
+    # Step 2: Create Log Analytics Workspace
+    - task: AzureCLI@2
+      displayName: "Create Log Analytics Workspace"
+      inputs:
+        azureSubscription: azure-arm-connection-cli
+        scriptType: ps
+        scriptLocation: inlineScript
+        inlineScript: |
+          az monitor log-analytics workspace create `
+            --resource-group $(resourceGroup) `
+            --workspace-name $(workspaceName) `
+            --location $(location)
+
+    # Step 3: Create Action Group
+    - task: AzureCLI@2
+      displayName: "Create Action Group"
+      inputs:
+        azureSubscription: azure-arm-connection-cli
+        scriptType: ps
+        scriptLocation: inlineScript
+        inlineScript: |
+          az monitor action-group create `
+            --resource-group $(resourceGroup) `
+            --name $(actionGroupName) `
+            --short-name ag001 `
+            --action email myemailaction joy.das@sonata-software.com
+
+    # Step 4: Deploy Logic App (ARM template must be in repo)
+    - task: AzureCLI@2
+      displayName: "Deploy Logic App"
+      inputs:
+        azureSubscription: azure-arm-connection-cli
+        scriptType: ps
+        scriptLocation: inlineScript
+        inlineScript: |
+          az deployment group create `
+            --resource-group $(resourceGroup) `
+            --template-file "$(Build.SourcesDirectory)\logicapp.json" `
+            --parameters logicAppName=$(logicAppName) `
+            --parameters location=$(location)
+
+    # Step 5: Deploy Alert Rule (ARM template wired to Action Group)
+    - task: AzureCLI@2
+      displayName: "Deploy Alert Rule"
+      inputs:
+        azureSubscription: azure-arm-connection-cli
+        scriptType: ps
+        scriptLocation: inlineScript
+        inlineScript: |
+          az deployment group create `
+            --resource-group $(resourceGroup) `
+            --template-file "$(Build.SourcesDirectory)\alertrule.json" `
+            --parameters "@$(Build.SourcesDirectory)\alertrule.parameters.json"
