@@ -55,7 +55,7 @@ stages:
             --resource-group $(resourceGroup) `
             --name $(actionGroupName) `
             --short-name ag001 `
-            --action email myemailaction joy.das@sonata-software.com
+            --action email myemailaction first.person@company.com
 
     # Step 4: Deploy Logic App (ARM template must be in repo)
     - task: AzureCLI@2
